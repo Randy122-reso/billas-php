@@ -37,6 +37,10 @@
         <strong>Simpan kode ini.</strong> Halaman voucher dapat dibuka kembali dari tautan order Anda, tetapi jangan menyimpan password di tempat umum.
     </div>
 
+    <?php if (!empty($poster) && !empty($poster_enabled) && ($qr_data_uri ?? '') !== ''): ?>
+        <?php $poster_poll = []; require __DIR__ . '/partials/qris-poster.php'; ?>
+    <?php endif; ?>
+
     <div class="inline-actions center">
         <a class="btn btn-primary" href="<?= e(billas_url('/')) ?>">Beli voucher lagi</a>
         <a class="btn btn-ghost" href="<?= e(billas_url('/portal/login')) ?>">Portal pelanggan</a>

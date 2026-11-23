@@ -11,6 +11,7 @@ use Billas\Domain\CustomerService;
 use Billas\Domain\InvoiceService;
 use Billas\Domain\MikrotikService;
 use Billas\Domain\PackageService;
+use Billas\Domain\QrisPosterService;
 use Billas\Domain\RateLimitService;
 use Billas\Domain\ReconciliationService;
 use Billas\Domain\RouterService;
@@ -47,6 +48,7 @@ final class AdminPortalController extends AbstractController
         private readonly MikrotikService $mikrotik,
         private readonly RateLimitService $limits,
         private readonly AuditService $audit,
+        private readonly QrisPosterService $poster,
     ) {
         parent::__construct($view, $session, $settings);
     }
@@ -456,9 +458,11 @@ final class AdminPortalController extends AbstractController
     public function reconciliationConfirm(ServerRequestInterface $request, ResponseInterface $response, array $args = []): ResponseInterface
     {
         $ref = $this->postString($request, 'merchant_ref');
+        $amount = (int) preg_replace('/\D+/', '', $this->postString($request, 'amount'));
         try {
-            $result = $this->reconciliation->applyBatch([$ref], $this->adminActor(), true);
-            $this->session->flash($result['failed'] > 0 ? 'warning' : 'success', 'Konfirmasi: ' . ($result['results'][0]['message'] ?? 'selesai'));
+            $result = $this->reconciliation->confirmTarget($ref, $amount, $this->adminActor());
+            $status = in_array(($result['status'] ?? ''), ['processed', 'duplicate'], true) ? 'success' : 'warning';
+            $this->session->flash($status, 'Konfirmasi: ' . ($result['message'] ?? 'selesai'));
         } catch (Throwable $e) {
             $this->session->flash('error', 'Konfirmasi gagal: ' . $e->getMessage());
         }
@@ -521,7 +525,7 @@ final class AdminPortalController extends AbstractController
     {
         $settings = $this->settings->all();
         $features = [];
-        foreach (['hotspot_calendar_expiry', 'persistent_account', 'subscription_paid_until', 'pppoe_qris_unique', 'wifi_captive_portal', 'webhook_simulator'] as $name) {
+        foreach (['hotspot_calendar_expiry', 'persistent_account', 'subscription_paid_until', 'pppoe_qris_unique', 'wifi_captive_portal', 'webhook_simulator', 'api_tester', 'qris_dynamic_poster'] as $name) {
             $features[$name] = $this->settings->feature($name);
         }
 
@@ -529,6 +533,7 @@ final class AdminPortalController extends AbstractController
             'pageTitle' => 'Pengaturan',
             'settings' => $settings,
             'features' => $features,
+            'qris_status' => $this->poster->status(),
             'jobs' => $this->rows('SELECT * FROM job_state ORDER BY task'),
             'configured_gateways' => $this->rows("SELECT 1") === [] ? [] : $this->gatewayNames(),
             'env' => $this->env,
@@ -547,12 +552,20 @@ final class AdminPortalController extends AbstractController
             'webhook_simulator.mode',
             'webhook_simulator.allow_in_production',
             'features.api_tester',
+            'features.qris_dynamic_poster',
             'api_tester.mode',
             'api_tester.allow_production_requests',
             'api_tester.timeout_seconds',
             'api_tester.max_body_bytes',
             'api_tester.rate_limit_per_min',
             'api_tester.allowed_methods',
+            'qris_dynamic.poster_brand',
+            'qris_dynamic.poster_show_nmid',
+            'qris_dynamic.poster_show_base',
+            'qris_dynamic.poster_show_unique',
+            'qris_dynamic.poster_logo_bri',
+            'qris_dynamic.poster_logo_danantara',
+            'qris_dynamic.poster_logo_rnet',
             'pppoe_qris.auto_create',
             'pppoe_qris.providers',
             'pppoe_qris.guarantee_days',
@@ -573,7 +586,14 @@ final class AdminPortalController extends AbstractController
             'payment.order_ttl',
         ];
         $values = [];
-        $booleanKeys = ['pppoe_qris.auto_create', 'webhook_simulator.allow_in_production', 'api_tester.allow_production_requests'];
+        $booleanKeys = [
+            'pppoe_qris.auto_create',
+            'webhook_simulator.allow_in_production',
+            'api_tester.allow_production_requests',
+            'qris_dynamic.poster_show_nmid',
+            'qris_dynamic.poster_show_base',
+            'qris_dynamic.poster_show_unique',
+        ];
         foreach ($keys as $key) {
             $value = $this->postSetting($request, $key);
             if (str_starts_with($key, 'features.') || in_array($key, $booleanKeys, true)) {

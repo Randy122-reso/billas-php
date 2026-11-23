@@ -10,6 +10,7 @@ use Billas\Domain\CustomerService;
 use Billas\Domain\InvoiceService;
 use Billas\Domain\PaymentGateway\GatewayFactory;
 use Billas\Domain\PaymentService;
+use Billas\Domain\QrisPosterService;
 use Billas\Domain\RateLimitService;
 use Billas\Support\Http;
 use Billas\Support\JsonResponse;
@@ -42,6 +43,7 @@ final class CustomerPortalController extends AbstractController
         private readonly GatewayFactory $gateways,
         private readonly RateLimitService $limits,
         private readonly AuditService $audit,
+        private readonly QrisPosterService $poster,
     ) {
         parent::__construct($view, $session, $settings);
     }
@@ -202,7 +204,10 @@ final class CustomerPortalController extends AbstractController
             'customer' => $customer,
             'transaction' => $transaction,
             'payload' => $payload,
-            'qr_data_uri' => billas_qr_data_uri($qr),
+            'qr_data_uri' => billas_qr_data_uri($qr, 340, 32),
+            'poster' => $this->poster->posterData($transaction, $payload),
+            'poster_enabled' => $this->poster->enabled(),
+            'poster_supported' => $transaction['gateway'] === 'qris_static',
             'checkout_url' => $checkoutUrl !== '' ? $checkoutUrl : null,
             'paid' => $paid,
             'expired' => $expired,

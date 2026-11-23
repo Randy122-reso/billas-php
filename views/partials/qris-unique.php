@@ -14,7 +14,7 @@ $compact = $compact ?? false;
     <?php if ($account): ?>
         <div class="qris-unique-head">
             <div>
-                <span class="eyebrow">QRIS unik</span>
+                <span class="eyebrow">QRIS Unik (Bayar Manual)</span>
                 <h2><?= e($customer['name']) ?></h2>
                 <p class="muted small">Kode pelanggan <span class="mono"><?= e($customer['code']) ?></span> · <?= e(strtoupper((string) $account['gateway'])) ?></p>
             </div>

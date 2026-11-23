@@ -97,6 +97,9 @@ final class PaymentService
                     'gateway' => $provider->name(),
                     'amount' => $amount,
                 ], $context['client_ip'] ?? null);
+                if ($provider->name() === 'qris_static') {
+                    $this->recordDynamicAudit($order, $payment, $amount, $baseAmount);
+                }
 
                 return $order + ['_gateway' => $provider->name()];
             } catch (Throwable $e) {
@@ -157,8 +160,8 @@ final class PaymentService
                 $stmt = $this->db->prepare(
                     'INSERT INTO payment_transactions
                      (invoice_id, gateway, merchant_ref, gateway_reference, amount, status, qr_string, payload,
-                      expires_at, created_at, updated_at)
-                     VALUES (?, ?, ?, ?, ?, "pending", ?, ?, ?, ?, ?)'
+                      qris_base_amount, qris_unique_code, expires_at, created_at, updated_at)
+                     VALUES (?, ?, ?, ?, ?, "pending", ?, ?, ?, ?, ?, ?, ?)'
                 );
                 $now = Time::now();
                 $stmt->execute([
@@ -169,6 +172,8 @@ final class PaymentService
                     $amount,
                     $payment['qr_string'] ?? null,
                     is_string($payload) ? $payload : json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+                    $provider->name() === 'qris_static' ? $baseAmount : null,
+                    $provider->name() === 'qris_static' ? max(0, $amount - $baseAmount) : null,
                     (int) ($payment['expires_at'] ?? $expiresAt),
                     $now,
                     $now,
@@ -179,6 +184,14 @@ final class PaymentService
                     'gateway' => $provider->name(),
                     'amount' => $amount,
                 ]);
+                if ($provider->name() === 'qris_static') {
+                    $this->recordDynamicAudit(
+                        ['id' => (string) $transactionId, 'merchant_ref' => $merchantRef],
+                        $payment,
+                        $amount,
+                        $baseAmount
+                    );
+                }
 
                 return [
                     'transaction' => $this->invoiceTransaction($transactionId),
@@ -237,6 +250,46 @@ final class PaymentService
             'expires_at' => $expiresAt,
             'client_ip' => $context['client_ip'] ?? null,
         ];
+    }
+
+    /**
+     * Fitur H audit: merchant_ref, exact nominal and demo flag only. Never the
+     * qr_string or QRIS_STATIC_PAYLOAD.
+     *
+     * @param array<string,mixed> $target
+     * @param array<string,mixed> $payment
+     */
+    private function recordDynamicAudit(array $target, array $payment, int $amount, int $baseAmount): void
+    {
+        $payload = $payment['payload'] ?? [];
+        if (is_string($payload)) {
+            $decoded = json_decode($payload, true);
+            $payload = is_array($decoded) ? $decoded : [];
+        }
+        if (!is_array($payload)) {
+            $payload = [];
+        }
+        $demo = in_array(strtolower(trim((string) ($payload['demo'] ?? '0'))), ['1', 'true', 'yes', 'on'], true);
+        $unique = array_key_exists('unique_code', $payload)
+            ? max(0, (int) $payload['unique_code'])
+            : max(0, $amount - $baseAmount);
+        $merchantRef = (string) ($target['merchant_ref'] ?? '');
+
+        $this->audit->record('system', 'qris_dynamic', 'qris_dynamic.created', 'payment', (string) ($target['id'] ?? $merchantRef), [
+            'merchant_ref' => $merchantRef,
+            'gateway' => 'qris_static',
+            'amount' => $amount,
+            'base_amount' => $baseAmount,
+            'unique_code' => $unique,
+            'demo' => $demo,
+        ]);
+
+        if ($demo && $this->env->isProduction()) {
+            $this->logger->warning('QRIS statis demo dipakai di production; jangan anggap sebagai pembayaran nyata.', [
+                'merchant_ref' => $merchantRef,
+                'gateway' => 'qris_static',
+            ]);
+        }
     }
 
     private function merchantRef(): string

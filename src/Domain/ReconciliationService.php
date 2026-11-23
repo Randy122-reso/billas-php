@@ -31,19 +31,21 @@ final class ReconciliationService
 
         $stmt = $this->db->prepare(
             "SELECT 'order' AS kind, id, merchant_ref, amount, gateway, status, created_at, expires_at,
-                    NULL AS invoice_id, NULL AS invoice_no
+                    NULL AS invoice_id, NULL AS invoice_no, gateway_payload AS payload,
+                    NULL AS qris_base_amount, NULL AS qris_unique_code
              FROM orders
              WHERE gateway = 'qris_static' AND status = 'pending' AND created_at >= ?
              ORDER BY created_at DESC LIMIT 200"
         );
         $stmt->execute([$from]);
         foreach ($stmt->fetchAll() as $row) {
-            $rows[] = $row;
+            $rows[] = $this->decorate($row);
         }
 
         $stmt = $this->db->prepare(
             "SELECT 'transaction' AS kind, t.id, t.merchant_ref, t.amount, t.gateway, t.status,
-                    t.created_at, t.expires_at, t.invoice_id, i.invoice_no
+                    t.created_at, t.expires_at, t.invoice_id, i.invoice_no, t.payload,
+                    t.qris_base_amount, t.qris_unique_code
              FROM payment_transactions t
              LEFT JOIN invoices i ON i.id = t.invoice_id
              WHERE t.gateway = 'qris_static' AND t.status = 'pending' AND t.created_at >= ?
@@ -51,7 +53,7 @@ final class ReconciliationService
         );
         $stmt->execute([$from]);
         foreach ($stmt->fetchAll() as $row) {
-            $rows[] = $row;
+            $rows[] = $this->decorate($row);
         }
 
         usort($rows, static fn (array $a, array $b): int => (int) $b['created_at'] <=> (int) $a['created_at']);
@@ -150,6 +152,62 @@ final class ReconciliationService
     }
 
     /**
+     * Fitur H: confirm a per-transaction locked QRIS payment. The operator's
+     * bank-statement amount must match payment_transactions.amount / orders.amount
+     * exactly, and the target must still be pending and unexpired.
+     *
+     * @return array{status:string,message:string,voucher_id?:int}
+     */
+    public function confirmTarget(
+        string $merchantRef,
+        int $amount,
+        string $actor = 'admin',
+        ?string $mutationRef = null,
+    ): array {
+        if ($amount < 1000) {
+            throw new RuntimeException('Nominal pembayaran minimal Rp1.000.');
+        }
+        $target = $this->resolve($merchantRef);
+        if ($target === null) {
+            throw new RuntimeException('Referensi pembayaran tidak ditemukan.');
+        }
+        if ((string) ($target['gateway'] ?? '') !== 'qris_static') {
+            throw new RuntimeException('Konfirmasi manual hanya untuk QRIS statis.');
+        }
+
+        $expected = (int) ($target['amount'] ?? 0);
+        if ($expected !== $amount) {
+            $this->audit->record('admin', $actor, 'reconciliation.amount_mismatch', 'payment', $merchantRef, [
+                'expected' => $expected,
+                'received' => $amount,
+            ]);
+            throw new RuntimeException(
+                'Nominal harus sama persis: ' . $this->rupiah($expected) . ', bukan ' . $this->rupiah($amount) . '.'
+            );
+        }
+
+        $status = strtolower((string) ($target['status'] ?? ''));
+        if ($status === 'paid') {
+            throw new RuntimeException('Pembayaran sudah pernah dikonfirmasi.');
+        }
+        if (!in_array($status, ['pending', 'processing'], true)) {
+            throw new RuntimeException('Target tidak lagi pending (status: ' . $status . ').');
+        }
+        if ((int) ($target['expires_at'] ?? 0) <= Time::now()) {
+            throw new RuntimeException('Target sudah kedaluwarsa. Minta pelanggan membuat pembayaran baru.');
+        }
+
+        $result = $this->webhooks->confirmManual($merchantRef, $actor, true, $amount, $mutationRef);
+        $this->audit->record('admin', $actor, 'reconciliation.confirm', 'payment', $merchantRef, [
+            'kind' => $target['kind'] ?? null,
+            'amount' => $amount,
+            'mutation_ref' => $mutationRef,
+        ]);
+
+        return $result;
+    }
+
+    /**
      * @param list<string> $refs
      * @return list<array<string,mixed>>
      */
@@ -158,12 +216,19 @@ final class ReconciliationService
         $result = [];
         foreach (array_unique(array_filter(array_map('strval', $refs))) as $ref) {
             $row = $this->resolve($ref);
+            if ($row !== null) {
+                $row = $this->decorate($row);
+            }
             $result[] = [
                 'merchant_ref' => $ref,
                 'found' => $row !== null,
                 'kind' => $row['kind'] ?? null,
                 'status' => $row['status'] ?? null,
                 'amount' => isset($row['amount']) ? (int) $row['amount'] : null,
+                'base_amount' => isset($row['base_amount']) ? (int) $row['base_amount'] : null,
+                'payable_amount' => isset($row['payable_amount']) ? (int) $row['payable_amount'] : null,
+                'unique_code' => isset($row['unique_code']) ? (int) $row['unique_code'] : null,
+                'demo' => (bool) ($row['demo'] ?? false),
                 'gateway' => $row['gateway'] ?? null,
             ];
         }
@@ -206,11 +271,52 @@ final class ReconciliationService
         return ['applied' => $applied, 'failed' => $failed, 'results' => $results];
     }
 
+    /**
+     * Add base / payable / unique / demo from the audit columns with payload
+     * JSON fallback. The raw payload is removed before the row reaches a view.
+     *
+     * @param array<string,mixed> $row
+     * @return array<string,mixed>
+     */
+    private function decorate(array $row): array
+    {
+        $payload = [];
+        if (isset($row['payload']) && is_string($row['payload']) && $row['payload'] !== '') {
+            $decoded = json_decode($row['payload'], true);
+            $payload = is_array($decoded) ? $decoded : [];
+        }
+        $payable = (int) ($row['amount'] ?? 0);
+        $base = (int) ($row['qris_base_amount'] ?? $payload['base_amount'] ?? $payable);
+        if ($base <= 0) {
+            $base = $payable;
+        }
+        $unique = array_key_exists('qris_unique_code', $row) && $row['qris_unique_code'] !== null
+            ? (int) $row['qris_unique_code']
+            : (int) ($payload['unique_code'] ?? max(0, $payable - $base));
+
+        unset($row['payload'], $row['qris_base_amount'], $row['qris_unique_code']);
+        $row['base_amount'] = $base;
+        $row['payable_amount'] = $payable;
+        $row['unique_code'] = max(0, $unique);
+        $row['demo'] = in_array(
+            strtolower(trim((string) ($payload['demo'] ?? '0'))),
+            ['1', 'true', 'yes', 'on'],
+            true
+        );
+
+        return $row;
+    }
+
+    private function rupiah(int $amount): string
+    {
+        return 'Rp ' . number_format($amount, 0, ',', '.');
+    }
+
     /** @return array<string,mixed>|null */
     private function resolve(string $merchantRef): ?array
     {
         $stmt = $this->db->prepare(
-            "SELECT 'order' AS kind, * FROM orders WHERE merchant_ref = ? LIMIT 1"
+            "SELECT 'order' AS kind, o.*, o.gateway_payload AS payload FROM orders o WHERE o.merchant_ref = ? LIMIT 1"
         );
         $stmt->execute([$merchantRef]);
         $row = $stmt->fetch();

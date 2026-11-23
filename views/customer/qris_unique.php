@@ -7,12 +7,12 @@
 <nav class="breadcrumb" aria-label="Breadcrumb">
     <a href="<?= e(billas_url('/portal/check')) ?>">Cek tagihan</a>
     <span>/</span>
-    <span>QRIS unik</span>
+    <span>QRIS Unik (Bayar Manual)</span>
 </nav>
 
 <section class="page-head">
     <div>
-        <span class="eyebrow">Fitur QRIS unik</span>
+        <span class="eyebrow">Fitur D — QRIS Unik (Bayar Manual)</span>
         <h1>Bayar dengan satu QRIS</h1>
         <p class="muted">Scan QRIS unik Anda dari m-banking atau e-wallet. Pembayaran otomatis memperpanjang masa aktif dan garansi layanan.</p>
     </div>

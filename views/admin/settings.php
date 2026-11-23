@@ -4,6 +4,8 @@
 /** @var array<int,array<string,mixed>> $jobs */
 /** @var array<int,string> $configured_gateways */
 /** @var \Billas\Support\Env $env */
+/** @var array<string,mixed> $qris_status */
+$qrisStatus = $qris_status ?? [];
 $value = static function (string $key, string $default = '') use ($settings, $env): string {
     if (array_key_exists($key, $settings)) {
         return (string) $settings[$key];
@@ -25,6 +27,7 @@ $featureLabels = [
     'wifi_captive_portal' => ['Captive portal WiFi', 'SSID RTRWNET → QRIS → password unik.'],
     'webhook_simulator' => ['Webhook Simulator', 'Alat admin untuk mengirim webhook sintetis. Default OFF.'],
     'api_tester' => ['Gateway API Tester', 'Alat admin untuk menguji outbound endpoint payment gateway. Default OFF.'],
+    'qris_dynamic_poster' => ['QRIS Dinamis + Poster', 'Bungkus QR per transaksi dengan poster BRI / Danantara / R.NET. Default ON; OFF = QR polos lama.'],
 ];
 ?>
 <div class="page-head">
@@ -131,6 +134,80 @@ $featureLabels = [
             </div>
         </section>
     </div>
+
+    <section class="card">
+        <div class="card-head">
+            <h2>QRIS Dinamis Terkunci + Poster</h2>
+            <span class="badge badge-soft">Fitur H — v4.4</span>
+        </div>
+        <div class="content-grid">
+            <div class="form-grid two">
+                <label class="field">
+                    <span>Nama brand poster</span>
+                    <input type="text" name="qris_dynamic.poster_brand" value="<?= e($value('qris_dynamic.poster_brand', 'R.NET WIFI')) ?>" placeholder="R.NET WIFI">
+                    <small class="hint">Fallback ke Tag 59 merchant jika kosong.</small>
+                </label>
+                <div class="field">
+                    <span>Status QRIS statis</span>
+                    <div class="pill-row">
+                        <span class="badge badge-<?= e(!empty($qrisStatus['payload_present']) ? 'success' : 'warning') ?>">payload <?= !empty($qrisStatus['payload_present']) ? 'ada' : 'kosong' ?></span>
+                        <span class="badge badge-<?= e(!empty($qrisStatus['configured']) ? 'success' : 'muted') ?>"><?= !empty($qrisStatus['configured']) ? 'configured' : 'belum siap' ?></span>
+                        <?php if (!empty($qrisStatus['demo'])): ?><span class="badge badge-warning">DEMO</span><?php endif; ?>
+                    </div>
+                    <small class="hint">Isi payload hanya lewat <span class="mono">.env</span>; isinya tidak pernah ditampilkan di sini.</small>
+                </div>
+                <div class="field">
+                    <span>Merchant / NMID</span>
+                    <input type="text" value="<?= e((string) ($qrisStatus['merchant'] ?? '—')) ?> · <?= e((string) ($qrisStatus['nmid_masked'] ?? '—')) ?>" readonly>
+                    <small class="hint">NMID boleh tampil; payload penuh adalah secret.</small>
+                </div>
+                <div class="field">
+                    <span>Kode unik nominal</span>
+                    <input type="text" value="<?= !empty($qrisStatus['unique_code']) ? 'aktif (101–999)' : 'nonaktif' ?>" readonly>
+                    <small class="hint">Nonaktif membuat rekonsiliasi rawan tabrakan nominal.</small>
+                </div>
+                <?php if (!empty($qrisStatus['reason'])): ?>
+                    <div class="notice notice-warning small span-2"><?= e((string) $qrisStatus['reason']) ?></div>
+                <?php endif; ?>
+                <label class="checkbox-field">
+                    <input type="checkbox" name="qris_dynamic.poster_show_nmid" value="1" <?= $checked('qris_dynamic.poster_show_nmid', true) ? 'checked' : '' ?>>
+                    <span>Tampilkan NMID di poster</span>
+                </label>
+                <label class="checkbox-field">
+                    <input type="checkbox" name="qris_dynamic.poster_show_base" value="1" <?= $checked('qris_dynamic.poster_show_base', true) ? 'checked' : '' ?>>
+                    <span>Tampilkan tagihan dasar</span>
+                </label>
+                <label class="checkbox-field">
+                    <input type="checkbox" name="qris_dynamic.poster_show_unique" value="1" <?= $checked('qris_dynamic.poster_show_unique', true) ? 'checked' : '' ?>>
+                    <span>Tampilkan kode unik</span>
+                </label>
+                <label class="field">
+                    <span>Logo BRI</span>
+                    <input type="text" name="qris_dynamic.poster_logo_bri" value="<?= e($value('qris_dynamic.poster_logo_bri', '/assets/bri.png')) ?>">
+                </label>
+                <label class="field">
+                    <span>Logo Danantara</span>
+                    <input type="text" name="qris_dynamic.poster_logo_danantara" value="<?= e($value('qris_dynamic.poster_logo_danantara', '/assets/danantara.png')) ?>">
+                </label>
+                <label class="field">
+                    <span>Logo R.NET WIFI</span>
+                    <input type="text" name="qris_dynamic.poster_logo_rnet" value="<?= e($value('qris_dynamic.poster_logo_rnet', '/assets/rnet.png')) ?>">
+                    <small class="hint">File di <span class="mono">public/assets/</span>. Jika hilang, template fallback ke teks.</small>
+                </label>
+            </div>
+            <div>
+                <div class="notice notice-info small">
+                    Poster hanya bungkus HTML/CSS; <strong>QR string tidak pernah diubah</strong>. Toggle utama ada di bagian Fitur.
+                    Di production, isi <span class="mono">QRIS_STATIC_PAYLOAD</span> agar <span class="mono">/ready</span> sehat dan QRIS statis tidak jatuh ke demo.
+                </div>
+                <?php if (!empty($qrisStatus['poster_enabled'])): ?>
+                    <span class="badge badge-success">Poster aktif</span>
+                <?php else: ?>
+                    <span class="badge badge-muted">Poster nonaktif — QR polos</span>
+                <?php endif; ?>
+            </div>
+        </div>
+    </section>
 
     <section class="card">
         <div class="card-head"><h2>WiFi publik RTRWNET</h2><span class="badge badge-soft">Fitur E</span></div>

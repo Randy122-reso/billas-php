@@ -4,6 +4,9 @@
 /** @var string $qr_data_uri */
 /** @var string $status_url */
 /** @var string $voucher_url */
+/** @var array<string,mixed> $poster */
+/** @var bool $poster_enabled */
+/** @var bool $poster_supported */
 $checkout = (string) ($payload['checkout_url'] ?? $payload['invoice_url'] ?? '');
 ?>
 <section class="wifi-pay-wrap">
@@ -23,7 +26,17 @@ $checkout = (string) ($payload['checkout_url'] ?? $payload['invoice_url'] ?? '')
             <span class="countdown" data-countdown="<?= (int) $order['expires_at'] ?>">Menghitung…</span>
         </div>
 
-        <?php if ($qr_data_uri !== ''): ?>
+        <?php if ($qr_data_uri !== '' && $poster_enabled && $poster_supported): ?>
+            <?php
+            $poster_poll = [
+                'wifi' => true,
+                'status_url' => $status_url,
+                'voucher_url' => $voucher_url,
+                'expires_at' => (int) $order['expires_at'],
+            ];
+            require __DIR__ . '/../partials/qris-poster.php';
+            ?>
+        <?php elseif ($qr_data_uri !== ''): ?>
             <div class="qr-box"
                  data-wifi-qris
                  data-status-url="<?= e($status_url) ?>"

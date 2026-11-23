@@ -1,12 +1,13 @@
-# Billas v4.3 — Satu Billing, Semua Akses
+# Billas v4.4 — Satu Billing, Semua Akses
 
 Billing terpadu **Pure PHP 8.3 + Slim 4 + PDO SQLite** untuk hotspot voucher,
 PPPoE bulanan, QRIS unik per pelanggan, captive portal WiFi publik
-**RTRWNET**, serta konsol pengujian gateway (Webhook Simulator + Gateway API Tester).
+**RTRWNET**, konsol pengujian gateway (Webhook Simulator + Gateway API Tester),
+serta **QRIS Dinamis Terkunci + Poster BRI R.NET WIFI**.
 Satu ingress, satu database, tiga container: `app`, `worker`, dan `cloudflared`.
 
-> Versi 4.3 menambahkan **Fitur G: Gateway API Tester** (outbound test console)
-> melengkapi Fitur F: Webhook Simulator (inbound simulator).
+> Versi 4.4 menambahkan **Fitur H: QRIS Dinamis Terkunci + Poster BRI R.NET WIFI**
+> melengkapi Fitur A–G sebelumnya.
 > Riwayat perubahan ada di [`Changelog.md`](Changelog.md).
 
 ## Fitur
@@ -19,6 +20,7 @@ Satu ingress, satu database, tiga container: `app`, `worker`, dan `cloudflared`.
 | **Fitur E** | **Captive portal RTRWNET**: pengunjung pilih paket → bayar QRIS → dapat password WiFi unik. |
 | **Fitur F** | **Webhook Simulator admin-only** (inbound, flag-gated, default OFF): uji alur bayar tanpa menunggu gateway nyata. |
 | **Fitur G** | **Gateway API Tester admin-only** (outbound, flag-gated, default OFF): uji endpoint outbound payment gateway resmi langsung dari browser/CLI secara SSRF-safe dengan masking secret. |
+| **Fitur H** | **QRIS Dinamis Terkunci + Poster BRI R.NET WIFI**: ubah payload QRIS statis jadi dinamis nominal terkunci (Tag 01 12 + Tag 54 payable + CRC baru) dibungkus poster resmi dengan logo BRI, Danantara, dan R.NET WIFI. |
 | Router | CRUD penuh termasuk hapus; router yang masih dipakai pelanggan, voucher, atau sesi captive ditolak agar tidak ada data yatim. |
 | Pembayaran | Tripay, Midtrans, Xendit, Duitku, QRIS statis; webhook terpadu dan idempotent. |
 | Operasional | Admin back-office, portal pelanggan, audit trail, retry queue, backup SQLite, health check. |
@@ -572,6 +574,21 @@ Pastikan izin file dimiliki UID `1000` (container menjalankan `chown` saat boot)
    admin yang tersedia, lalu keluarkan sesi lama. Jangan mengandalkan nilai
    `ADMIN_PASSWORD` setelah database terisi; seed hanya membuat admin saat tabel
    `users` masih kosong.
+
+## QRIS Dinamis Terkunci + Poster BRI R.NET WIFI (Fitur H)
+
+Fitur H memungkinkan payload QRIS statis dari rekening bank/merchant (seperti BRI / Danantara) dikonversi secara real-time menjadi **QRIS Dinamis Terkunci**:
+1. **TLV Mutasi Otomatis**: Tag 01 diset menjadi `12` (Dinamis), Tag 54 diisi nominal payable (`base_amount + unique_code`), dan CRC16 (Tag 63) dihitung ulang. Pelanggan tidak dapat mengubah nominal pembayaran di aplikasi m-banking atau e-wallet (GoPay, OVO, ShopeePay, Dana, dll).
+2. **Nominal Unik Anti-Tabrakan**: `UniqueCodeService::forPayment` menambahkan kode unik acak 101..999 yang tidak bertabrakan dengan transaksi pending lainnya.
+3. **Poster Wrapper Responsif**: QR ditampilkan dalam poster bergaya resmi BRI R.NET WIFI dengan logo BRI, Danantara, dan R.NET WIFI (diambil dari `/assets/`), rincian nominal otomatis, tagihan pokok, kode unik, dan status DEMO (jika di environment lokal/demo).
+4. **Rekonsiliasi Ketat**: Pada **Admin → Rekonsiliasi**, sistem menampilkan kolom *Base*, *Payable*, dan *Unique*. Konfirmasi manual operator mewajibkan nominal yang sama persis dengan yang ditagihkan.
+5. **Inspeksi CLI**:
+   ```bash
+   php bin/console qris:inspect --payload-file=/path/to/payload.txt
+   php bin/console qris:inspect --transaction-id=123
+   ```
+
+> ⚠️ **Peringatan Keamanan**: Nilai `QRIS_STATIC_PAYLOAD` adalah rahasia merchant. Jangan pernah membocorkannya ke log, chat, atau repository publik. Frontend hanya menerima data URI QR gambar, tanpa teks string QR mentah.
 
 ## Testing & Pemeriksaan
 

@@ -142,7 +142,7 @@ if (!function_exists('customer_name')) {
 
 if (!function_exists('billas_qr_data_uri')) {
     /** Render an EMVCo payload (or any string) as an inline SVG data URI. */
-    function billas_qr_data_uri(string $data, int $size = 300): string
+    function billas_qr_data_uri(string $data, int $size = 300, int $margin = 12): string
     {
         if ($data === '') {
             return '';
@@ -150,7 +150,7 @@ if (!function_exists('billas_qr_data_uri')) {
         try {
             $qr = \Endroid\QrCode\QrCode::create($data)
                 ->setSize($size)
-                ->setMargin(12);
+                ->setMargin($margin);
             $result = (new \Endroid\QrCode\Writer\SvgWriter())->write($qr);
 
             return $result->getDataUri();

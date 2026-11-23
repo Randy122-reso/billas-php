@@ -35,6 +35,10 @@
         <strong>Simpan password ini sekarang.</strong> Password hanya ditampilkan pada halaman ini dan tidak akan dikirim melalui email atau SMS. Jika hilang, Anda harus membeli paket baru.
     </div>
 
+    <?php if (!empty($poster) && !empty($poster_enabled) && ($qr_data_uri ?? '') !== ''): ?>
+        <?php $poster_poll = []; require __DIR__ . '/../partials/qris-poster.php'; ?>
+    <?php endif; ?>
+
     <ol class="wifi-login-steps">
         <li>Buka halaman login hotspot di perangkat Anda.</li>
         <li>Masukkan username dan password di atas.</li>

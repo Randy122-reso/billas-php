@@ -5,6 +5,39 @@ Semua perubahan penting pada Billas dicatat di file ini.
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/)
 dan versi mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 
+## [4.4.0] — 2026-11-23
+
+Rilis ini mengimplementasikan integrasi terpadu v4.4 yang menambahkan **Fitur H: QRIS Dinamis Terkunci + Poster BRI R.NET WIFI**, melengkapi rangkaian fitur billing hotspot voucher, PPPoE subscription, captive portal WiFi publik RTRWNET, Webhook Simulator, dan Gateway API Tester.
+
+### Added
+
+- **Fitur H — QRIS Dinamis Terkunci + Poster BRI R.NET WIFI**:
+  - Penegasan kontrak TLV normatif `QrisUtil::withAmount`: payload statis dikonversi secara real-time menjadi dinamis terkunci (Tag 01 `12`, Tag 54 nominal payable, CRC16 CCITT baru).
+  - Nominal unik per-transaksi (101..999) via `UniqueCodeService::forPayment` untuk mencegah collision saat banyak pelanggan membayar bersamaan.
+  - Wrapper poster HTML/CSS responsif (`views/partials/qris-poster.php`) dengan header logo BRI + Danantara + R.NET WIFI (`public/assets/`), nominal terkunci otomatis, rincian tagihan pokok dan kode unik, nama merchant, dan NMID.
+  - Service `QrisPosterService` untuk menyajikan data display poster, decoding merchant (Tag 59) dan NMID (Tag 26 sub 01), serta masking payload untuk logging aman.
+  - Integrasi tampilan poster pada:
+    - Status pembayaran pelanggan PPPoE (`views/customer/payment_status.php`)
+    - Halaman QR Captive WiFi publik (`views/wifi/qris.php`)
+    - Halaman voucher hotspot & WiFi (`views/voucher.php`, `views/wifi/voucher.php`)
+  - Kolom audit opsional `qris_base_amount` dan `qris_unique_code` serta index `idx_payment_transactions_qris_amount` pada tabel `payment_transactions` via migrasi `008_v4_4_qris_dynamic_poster.php`.
+  - Papan rekonsiliasi admin (`views/admin/reconciliation.php`) diperkaya dengan kolom rincian: **Tagihan Pokok (Base)**, **Nominal Bayar (Payable)**, dan **Kode Unik**.
+  - Validasi ketat pada `ReconciliationService::confirmTarget`: operator wajib memasukkan nominal mutasi yang sama persis dengan `payable` (menolak nominal pokok tanpa kode unik).
+  - Subcommand CLI baru:
+    - `bin/console qris:inspect --payload-file=<path>`
+    - `bin/console qris:inspect --transaction-id=<id>`
+  - Pengecekan kesiapan `qris_static` di endpoint `/ready` (`HealthController`), menampilkan status `configured`, `payload_present`, `demo`, dan `nmid_masked`.
+  - Static asset cache configuration di `docker/app/nginx.conf` untuk `location ^~ /assets/`.
+  - Unit test (`tests/Unit/QrisDynamicTest.php`, `tests/Unit/QrisPosterServiceTest.php`) dan Integration test (`tests/Integration/QrisDynamicFlowTest.php`).
+
+### Security
+
+- **QRIS Payload Isolation**: `QRIS_STATIC_PAYLOAD` dan `qr_string` mentah tidak pernah diekspos sebagai teks mentah ke HTML/frontend maupun log; frontend hanya menerima `qr_data_uri` (gambar QR).
+- **Masking Sensitif**: logging dan admin console hanya menampilkan Tag 01/54/59 dan masked NMID (`ID10•••••9829`).
+- **Fail-safe Production Guard**: jika `QRIS_STATIC_PAYLOAD` kosong di production saat `qris_static` ada dalam routing chain, `/ready` menandai tidak sehat dan transaksi via `qris_static` menolak pembuatan pembayaran secara aman tanpa mematikan boot service lain.
+
+---
+
 ## [4.3.0] — 2026-11-07
 
 Rilis ini mengimplementasikan integrasi terpadu v4.3 yang menambahkan **Fitur G: Gateway API Tester** (The Injector), melengkapi Fitur F (Webhook Simulator) sehingga Billas memiliki konsol debug dua arah: inbound (simulasi webhook) dan outbound (injeksi request ke gateway resmi).

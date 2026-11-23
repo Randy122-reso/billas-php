@@ -7,6 +7,9 @@
 /** @var bool $expired */
 /** @var string $status_url */
 /** @var string $invoice_url */
+/** @var array<string,mixed> $poster */
+/** @var bool $poster_enabled */
+/** @var bool $poster_supported */
 ?>
 <nav class="breadcrumb" aria-label="Breadcrumb">
     <a href="<?= e(billas_url('/portal/check')) ?>">Cek tagihan</a>
@@ -47,7 +50,17 @@
                 <?php endif; ?>
             </div>
 
-            <?php if (!$expired && $qr_data_uri !== ''): ?>
+            <?php if (!$expired && $qr_data_uri !== '' && $poster_enabled && $poster_supported): ?>
+                <?php
+                $poster_poll = [
+                    'qris' => true,
+                    'status_url' => $status_url . '?format=json',
+                    'redirect_url' => $invoice_url,
+                    'expires_at' => (int) $transaction['expires_at'],
+                ];
+                require __DIR__ . '/../partials/qris-poster.php';
+                ?>
+            <?php elseif (!$expired && $qr_data_uri !== ''): ?>
                 <div class="qr-box" data-qris-poll data-status-url="<?= e($status_url) ?>?format=json" data-redirect-url="<?= e($invoice_url) ?>" data-expires-at="<?= (int) $transaction['expires_at'] ?>">
                     <img src="<?= e($qr_data_uri) ?>" alt="QRIS <?= e($transaction['merchant_ref']) ?>" width="280" height="280">
                     <span class="qr-scan">Scan dengan aplikasi pembayaran</span>

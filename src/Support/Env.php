@@ -84,7 +84,7 @@ final class Env
         return [
             'APP_ENV' => 'production',
             'APP_DEBUG' => 'false',
-            'APP_VERSION' => '4.2.0',
+            'APP_VERSION' => '4.4.0',
             'APP_URL' => 'http://localhost:8080',
             'ALLOW_HTTP_IN_PRODUCTION' => 'false',
             'BASE_URL' => '',
@@ -193,6 +193,17 @@ final class Env
             'QRIS_STATIC_CITY' => '',
             'QRIS_STATIC_POSTAL' => '',
             'QRIS_STATIC_UNIQUE_CODE' => 'true',
+
+            // Fitur H (v4.4): QRIS Dinamis Terkunci + poster wrapper.
+            'FEATURE_QRIS_DYNAMIC_POSTER' => 'true',
+            'QRIS_DYNAMIC_POSTER_BRAND' => 'R.NET WIFI',
+            'QRIS_DYNAMIC_POSTER_SHOW_NMID' => 'true',
+            'QRIS_DYNAMIC_POSTER_SHOW_BASE' => 'true',
+            'QRIS_DYNAMIC_POSTER_SHOW_UNIQUE' => 'true',
+            'QRIS_DYNAMIC_POSTER_LOGO_BRI' => '/assets/bri.png',
+            'QRIS_DYNAMIC_POSTER_LOGO_DANANTARA' => '/assets/danantara.png',
+            'QRIS_DYNAMIC_POSTER_LOGO_RNET' => '/assets/rnet.png',
+            'QRIS_DYNAMIC_REQUIRE_PAYLOAD_IN_PRODUCTION' => 'true',
 
             'ENCRYPTION_KEY' => '',
             'SESSION_SECRET' => '',
@@ -417,6 +428,25 @@ final class Env
             throw new RuntimeException('API_TESTER_MAX_BODY_BYTES harus 1..1048576.');
         }
 
+        // (v4.4) Fitur H: flag poster harus boolean eksplisit.
+        foreach ([
+            'FEATURE_QRIS_DYNAMIC_POSTER',
+            'QRIS_DYNAMIC_POSTER_SHOW_NMID',
+            'QRIS_DYNAMIC_POSTER_SHOW_BASE',
+            'QRIS_DYNAMIC_POSTER_SHOW_UNIQUE',
+            'QRIS_DYNAMIC_REQUIRE_PAYLOAD_IN_PRODUCTION',
+            'QRIS_STATIC_UNIQUE_CODE',
+        ] as $key) {
+            $value = strtolower(trim($this->string($key, '')));
+            if ($value !== '' && !in_array($value, ['true', 'false', '1', '0'], true)) {
+                throw new RuntimeException($key . ' harus true|false.');
+            }
+        }
+
+        if (!$this->bool('QRIS_STATIC_UNIQUE_CODE', true)) {
+            $this->warnings[] = 'QRIS_STATIC_UNIQUE_CODE=false: rekonsiliasi QRIS statis tanpa nominal unik berisiko tabrakan.';
+        }
+
         if ($this->bool('FEATURE_WIFI_CAPTIVE_PORTAL')) {
             $ssid = trim($this->string('WIFI_SSID'));
             if ($ssid === '') {
@@ -429,6 +459,14 @@ final class Env
         }
 
         if ($this->bool('FEATURE_WIFI_CAPTIVE_PORTAL') || $this->bool('FEATURE_PPOE_QRIS_UNIQUE')) {
+            $qrisStaticRouted = $this->string('PAYMENT_DEFAULT_GATEWAY', 'qris_static') === 'qris_static'
+                || in_array('qris_static', $this->csv('PAYMENT_FALLBACK_CHAIN', 'qris_static'), true);
+            if ($this->isProduction()
+                && $qrisStaticRouted
+                && $this->string('QRIS_STATIC_PAYLOAD') === '') {
+                $this->warnings[] = 'QRIS_STATIC_PAYLOAD kosong di production: qris_static tidak siap dan /ready akan melaporkan tidak sehat. '
+                    . 'Isi payload merchant asli atau gunakan gateway lain.';
+            }
             if ($this->configuredPaymentProviders() === []) {
                 $message = 'Fitur QRIS aktif tetapi tidak ada gateway yang terkonfigurasi.';
                 if ($this->isProduction()) {

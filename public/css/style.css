@@ -359,6 +359,21 @@ input[readonly] { background: #eef3f2; color: var(--ink-soft); }
 .qr-box img { width: min(280px, 72vw); height: auto; border-radius: 8px; }
 .qr-box.small img { width: min(200px, 60vw); }
 .qr-scan { font-size: .78rem; color: var(--muted); font-weight: 700; }
+/* Fitur H (v4.4): QRIS Dinamis Terkunci poster wrapper. QR stays pure white. */
+.qris-poster { width: min(420px, 100%); margin: 0 auto 1.2rem; background: #fff; border: 1px solid var(--line); border-radius: 18px; overflow: hidden; box-shadow: var(--shadow-sm); text-align: center; }
+.qris-poster-head { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .85rem 1rem; background: #f4f8ff; border-bottom: 3px solid #00529c; }
+.qris-poster-logo { height: 30px; width: auto; max-width: 96px; object-fit: contain; }
+.qris-poster-logo-text { font-weight: 900; color: #00529c; font-size: .82rem; letter-spacing: .02em; }
+.qris-poster-brand strong { display: block; color: #00529c; font-size: 1rem; letter-spacing: .02em; }
+.qris-poster-brand span { display: block; font-size: .68rem; color: #5b6b7c; text-transform: uppercase; letter-spacing: .07em; }
+.qris-poster-demo { background: #fef3c7; color: #92400e; font-weight: 900; padding: .5rem; border-bottom: 1px dashed #f59e0b; font-size: .82rem; }
+.qris-poster-qr { background: #fff; padding: 1rem; display: grid; place-items: center; }
+.qris-poster-qr img { display: block; width: clamp(260px, 74vw, 340px); max-width: 100%; height: auto; border-radius: 0; box-shadow: none; filter: none; }
+.qris-poster-merchant { display: grid; gap: .15rem; padding: .25rem 1rem .55rem; font-size: .85rem; color: #1f2937; }
+.qris-poster-amount { margin: 0 1rem .55rem; padding: .65rem .75rem; background: #00529c; color: #fff; border-radius: 10px; font-weight: 900; font-size: 1.02rem; }
+.qris-poster-note { padding: 0 1rem .8rem; font-size: .78rem; color: #475569; line-height: 1.45; }
+.qris-poster-foot { display: flex; justify-content: space-between; align-items: center; gap: .5rem; padding: .6rem 1rem; border-top: 1px dashed #dbe4ee; font-size: .7rem; color: #64748b; }
+.qris-poster-logo-rnet { height: 22px; width: auto; max-width: 84px; object-fit: contain; }
 .payment-status { display: flex; align-items: center; justify-content: center; gap: .55rem; margin: 1rem auto; color: var(--ink-soft); font-size: .9rem; }
 .spinner { width: 17px; height: 17px; border-radius: 50%; border: 2px solid #c9ded9; border-top-color: var(--brand); animation: spin .85s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }

@@ -29,6 +29,14 @@ final class Settings
         'webhook_simulator.mode' => 'WEBHOOK_SIMULATOR_MODE',
         'webhook_simulator.allow_in_production' => 'WEBHOOK_SIMULATOR_ALLOW_IN_PRODUCTION',
         'features.api_tester' => 'FEATURE_API_TESTER',
+        'features.qris_dynamic_poster' => 'FEATURE_QRIS_DYNAMIC_POSTER',
+        'qris_dynamic.poster_brand' => 'QRIS_DYNAMIC_POSTER_BRAND',
+        'qris_dynamic.poster_show_nmid' => 'QRIS_DYNAMIC_POSTER_SHOW_NMID',
+        'qris_dynamic.poster_show_base' => 'QRIS_DYNAMIC_POSTER_SHOW_BASE',
+        'qris_dynamic.poster_show_unique' => 'QRIS_DYNAMIC_POSTER_SHOW_UNIQUE',
+        'qris_dynamic.poster_logo_bri' => 'QRIS_DYNAMIC_POSTER_LOGO_BRI',
+        'qris_dynamic.poster_logo_danantara' => 'QRIS_DYNAMIC_POSTER_LOGO_DANANTARA',
+        'qris_dynamic.poster_logo_rnet' => 'QRIS_DYNAMIC_POSTER_LOGO_RNET',
         'api_tester.mode' => 'API_TESTER_MODE',
         'api_tester.allow_production_requests' => 'API_TESTER_ALLOW_PRODUCTION_REQUESTS',
         'api_tester.timeout_seconds' => 'API_TESTER_TIMEOUT_SECONDS',
@@ -201,6 +209,8 @@ final class Settings
             'pppoe_qris_unique' => $this->feature('pppoe_qris_unique'),
             'wifi_captive_portal' => $this->feature('wifi_captive_portal'),
             'webhook_simulator' => $this->feature('webhook_simulator'),
+            'api_tester' => $this->feature('api_tester'),
+            'qris_dynamic_poster' => $this->feature('qris_dynamic_poster'),
         ];
     }
 }

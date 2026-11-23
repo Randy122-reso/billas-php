@@ -180,6 +180,8 @@ CREATE TABLE IF NOT EXISTS payment_transactions (
   status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','paid','expired','failed')),
   qr_string TEXT,
   payload TEXT,
+  qris_base_amount INTEGER,   -- v4.4 Fitur H, nullable (audit only)
+  qris_unique_code INTEGER,   -- v4.4 Fitur H, nullable (audit only)
   paid_at INTEGER,
   expires_at INTEGER NOT NULL,
   created_at INTEGER NOT NULL,
@@ -187,6 +189,7 @@ CREATE TABLE IF NOT EXISTS payment_transactions (
 );
 CREATE INDEX IF NOT EXISTS idx_payment_tx_invoice ON payment_transactions(invoice_id);
 CREATE INDEX IF NOT EXISTS idx_payment_tx_status ON payment_transactions(status);
+CREATE INDEX IF NOT EXISTS idx_payment_transactions_qris_amount ON payment_transactions(gateway, amount, status);
 
 CREATE TABLE IF NOT EXISTS captive_portal_sessions (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

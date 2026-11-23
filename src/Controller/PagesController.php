@@ -6,6 +6,7 @@ namespace Billas\Controller;
 
 use Billas\Domain\OrderService;
 use Billas\Domain\PackageService;
+use Billas\Domain\QrisPosterService;
 use Billas\Domain\VoucherService;
 use Billas\Support\JsonResponse;
 use Billas\Support\Session;
@@ -25,6 +26,7 @@ final class PagesController extends AbstractController
         private readonly PackageService $packages,
         private readonly OrderService $orders,
         private readonly VoucherService $vouchers,
+        private readonly QrisPosterService $poster,
     ) {
         parent::__construct($view, $session, $settings);
     }
@@ -77,8 +79,10 @@ final class PagesController extends AbstractController
             'pageTitle' => 'Pembayaran QRIS',
             'order' => $order,
             'payload' => $payload,
-            'qr_string' => $qr,
-            'qr_data_uri' => billas_qr_data_uri($qr),
+            'qr_data_uri' => billas_qr_data_uri($qr, 340, 32),
+            'poster' => $this->poster->posterData($order, $payload),
+            'poster_enabled' => $this->poster->enabled(),
+            'poster_supported' => $order['gateway'] === 'qris_static',
             'status_url' => '/api/pay/status/' . rawurlencode($orderId),
             'redirect_url' => '/voucher/' . rawurlencode($orderId),
             'brand' => $this->settings->brand(),

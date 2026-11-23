@@ -13,7 +13,7 @@ $previewRefs = $preview_refs ?? [];
     <div>
         <span class="eyebrow">QRIS statis</span>
         <h1>Rekonsiliasi</h1>
-        <p class="muted">Cocokkan mutasi bank dengan nominal unik, lalu konfirmasi pembayaran secara manual.</p>
+        <p class="muted">Cocokkan mutasi bank dengan nominal unik, lalu konfirmasi pembayaran secara manual. Nominal yang dimasukkan harus <strong>sama persis</strong> dengan payable.</p>
     </div>
     <form method="get" action="<?= e(billas_url('/admin/reconciliation')) ?>" class="inline-form">
         <label class="field field-inline">
@@ -103,7 +103,7 @@ $previewRefs = $preview_refs ?? [];
         <?php else: ?>
             <div class="table-wrap">
                 <table class="table">
-                    <thead><tr><th>Referensi</th><th>Ditemukan</th><th>Jenis</th><th>Status</th><th>Gateway</th><th>Nominal</th></tr></thead>
+                    <thead><tr><th>Referensi</th><th>Ditemukan</th><th>Jenis</th><th>Status</th><th>Gateway</th><th>Base</th><th>Payable</th><th>Unik</th></tr></thead>
                     <tbody>
                     <?php foreach ($preview as $row): ?>
                         <tr>
@@ -112,7 +112,9 @@ $previewRefs = $preview_refs ?? [];
                             <td><?= e($row['kind'] ?? '—') ?></td>
                             <td><?= e($row['status'] ?? '—') ?></td>
                             <td><?= e($row['gateway'] ?? '—') ?></td>
+                            <td><?= $row['base_amount'] !== null ? e(billas_money((int) $row['base_amount'])) : '—' ?></td>
                             <td><?= $row['amount'] !== null ? e(billas_money((int) $row['amount'])) : '—' ?></td>
+                            <td><?= $row['unique_code'] !== null ? e(billas_money((int) $row['unique_code'])) : '—' ?></td>
                         </tr>
                     <?php endforeach; ?>
                     </tbody>
@@ -152,7 +154,7 @@ $previewRefs = $preview_refs ?? [];
         </form>
         <div class="table-wrap">
             <table class="table">
-                <thead><tr><th aria-label="Pilih"></th><th>Referensi</th><th>Jenis</th><th>Nominal</th><th>Dibuat</th><th>Kedaluwarsa</th><th>Invoice</th><th>Aksi</th></tr></thead>
+                <thead><tr><th aria-label="Pilih"></th><th>Referensi</th><th>Jenis</th><th>Base</th><th>Payable</th><th>Unik</th><th>Dibuat</th><th>Kedaluwarsa</th><th>Invoice</th><th>Aksi</th></tr></thead>
                 <tbody>
                 <?php foreach ($pending as $row): ?>
                     <?php
@@ -162,8 +164,10 @@ $previewRefs = $preview_refs ?? [];
                     <tr>
                         <td><input type="checkbox" name="refs[]" value="<?= e($ref) ?>" form="reconcile-batch" aria-label="Pilih <?= e($ref) ?>"></td>
                         <td class="mono small"><?= e($ref) ?></td>
-                        <td><span class="badge badge-soft"><?= e($kind) ?></span></td>
-                        <td><?= e(billas_money((int) $row['amount'])) ?></td>
+                        <td><span class="badge badge-soft"><?= e($kind) ?></span><?php if (!empty($row['demo'])): ?> <span class="badge badge-warning">DEMO</span><?php endif; ?></td>
+                        <td class="small"><?= e(billas_money((int) ($row['base_amount'] ?? $row['amount']))) ?></td>
+                        <td><strong><?= e(billas_money((int) ($row['payable_amount'] ?? $row['amount']))) ?></strong></td>
+                        <td class="small"><?= e(billas_money((int) ($row['unique_code'] ?? 0))) ?></td>
                         <td class="small"><?= e(billas_date((int) $row['created_at'], true)) ?></td>
                         <td class="small"><?= e(billas_remaining((int) $row['expires_at'])) ?></td>
                         <td class="mono small"><?= e($row['invoice_no'] ?? '—') ?></td>
@@ -171,7 +175,10 @@ $previewRefs = $preview_refs ?? [];
                             <form method="post" action="<?= e(billas_url('/admin/reconciliation/confirm')) ?>" class="inline-form">
                                 <?= csrf_field() ?>
                                 <input type="hidden" name="merchant_ref" value="<?= e($ref) ?>">
-                                <button class="btn btn-ghost btn-sm" type="submit" onclick="return confirm('Konfirmasi pembayaran <?= e($ref) ?>?')">Konfirmasi</button>
+                                <input type="number" name="amount" min="1000" step="1" required
+                                       value="<?= (int) ($row['payable_amount'] ?? $row['amount']) ?>"
+                                       aria-label="Nominal mutasi bank untuk <?= e($ref) ?>">
+                                <button class="btn btn-ghost btn-sm" type="submit" onclick="return confirm('Konfirmasi pembayaran <?= e($ref) ?> dengan nominal tepat?')">Konfirmasi</button>
                             </form>
                         </td>
                     </tr>

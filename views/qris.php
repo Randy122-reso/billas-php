@@ -1,10 +1,12 @@
 <?php
 /** @var array<string,mixed> $order */
 /** @var array<string,mixed> $payload */
-/** @var string $qr_string */
 /** @var string $qr_data_uri */
 /** @var string $status_url */
 /** @var string $redirect_url */
+/** @var array<string,mixed> $poster */
+/** @var bool $poster_enabled */
+/** @var bool $poster_supported */
 $checkout = (string) ($payload['checkout_url'] ?? $payload['invoice_url'] ?? '');
 ?>
 <section class="payment-wrap">
@@ -24,7 +26,17 @@ $checkout = (string) ($payload['checkout_url'] ?? $payload['invoice_url'] ?? '')
             <span class="countdown" data-countdown="<?= (int) $order['expires_at'] ?>">Menghitung…</span>
         </div>
 
-        <?php if ($qr_data_uri !== ''): ?>
+        <?php if ($qr_data_uri !== '' && $poster_enabled && $poster_supported): ?>
+            <?php
+            $poster_poll = [
+                'qris' => true,
+                'status_url' => $status_url,
+                'redirect_url' => $redirect_url,
+                'expires_at' => (int) $order['expires_at'],
+            ];
+            require __DIR__ . '/partials/qris-poster.php';
+            ?>
+        <?php elseif ($qr_data_uri !== ''): ?>
             <div class="qr-box" data-qris-poll data-status-url="<?= e($status_url) ?>" data-redirect-url="<?= e($redirect_url) ?>" data-expires-at="<?= (int) $order['expires_at'] ?>">
                 <img src="<?= e($qr_data_uri) ?>" alt="QRIS pembayaran <?= e($order['merchant_ref']) ?>" width="280" height="280">
                 <span class="qr-scan">Scan dengan m-banking / e-wallet</span>

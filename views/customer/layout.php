@@ -29,7 +29,7 @@ $authed = auth_customer();
     </a>
     <nav class="site-nav" aria-label="Navigasi pelanggan">
         <a class="<?= $current === '/portal/check' || $current === '/portal' ? 'active' : '' ?>" href="<?= e(billas_url('/portal/check')) ?>">Cek Tagihan</a>
-        <a class="<?= str_starts_with($current, '/portal/qris-unique') ? 'active' : '' ?>" href="<?= e(billas_url('/portal/qris-unique')) ?>">QRIS Unik</a>
+        <a class="<?= str_starts_with($current, '/portal/qris-unique') ? 'active' : '' ?>" href="<?= e(billas_url('/portal/qris-unique')) ?>">QRIS Unik (Bayar Manual)</a>
         <a class="<?= str_starts_with($current, '/portal/account') ? 'active' : '' ?>" href="<?= e(billas_url('/portal/account')) ?>">Akun</a>
     </nav>
     <div class="header-user">

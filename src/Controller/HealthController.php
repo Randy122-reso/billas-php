@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Billas\Controller;
 
 use Billas\Domain\PaymentGateway\GatewayFactory;
+use Billas\Domain\QrisPosterService;
 use Billas\Support\Env;
 use Billas\Support\JsonResponse;
 use Billas\Support\Settings;
@@ -21,6 +22,7 @@ final class HealthController
         private readonly Env $env,
         private readonly Settings $settings,
         private readonly GatewayFactory $gateways,
+        private readonly QrisPosterService $poster,
     ) {
     }
 
@@ -28,7 +30,7 @@ final class HealthController
     {
         return JsonResponse::ok([
             'service' => 'billas',
-            'version' => $this->env->string('APP_VERSION', '4.2.0'),
+            'version' => $this->env->string('APP_VERSION', '4.4.0'),
             'time' => Time::nowIso(),
         ]);
     }
@@ -63,6 +65,19 @@ final class HealthController
             'default' => $this->settings->string('payment.default_gateway', 'qris_static'),
         ];
         $ok = $ok && $configured !== [];
+
+        $qrisStatus = $this->poster->status();
+        $qrisRouted = $this->settings->string('payment.default_gateway', 'qris_static') === 'qris_static'
+            || in_array('qris_static', $this->settings->csv('payment.fallback_chain', 'qris_static'), true);
+        $requirePayload = $this->env->bool('QRIS_DYNAMIC_REQUIRE_PAYLOAD_IN_PRODUCTION', true);
+        $qrisOk = !($this->env->isProduction() && $requirePayload && $qrisRouted && !$qrisStatus['payload_present']);
+        $checks['qris_static'] = $qrisStatus + ['ok' => $qrisOk];
+        if (!$qrisOk) {
+            $checks['qris_static']['reason'] = $checks['qris_static']['reason'] !== ''
+                ? $checks['qris_static']['reason']
+                : 'QRIS_STATIC_PAYLOAD wajib di production saat qris_static dipakai.';
+        }
+        $ok = $ok && $qrisOk;
 
         $checks['features'] = $this->settings->features();
         $checks['warnings'] = $this->env->warnings();

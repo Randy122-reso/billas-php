@@ -8,6 +8,7 @@ use Billas\Domain\CaptivePortalService;
 use Billas\Domain\OrderService;
 use Billas\Domain\PackageService;
 use Billas\Domain\PaymentService;
+use Billas\Domain\QrisPosterService;
 use Billas\Domain\RouterService;
 use Billas\Domain\VoucherService;
 use Billas\Support\Http;
@@ -36,6 +37,7 @@ final class CaptivePortalController extends AbstractController
         private readonly PaymentService $payments,
         private readonly OrderService $orders,
         private readonly VoucherService $vouchers,
+        private readonly QrisPosterService $poster,
     ) {
         parent::__construct($view, $session, $settings);
     }
@@ -161,8 +163,7 @@ final class CaptivePortalController extends AbstractController
                 'status' => $order['status'],
                 'expires_at' => (int) $order['expires_at'],
             ],
-            'qr_string' => $qr,
-            'qr_data_uri' => billas_qr_data_uri($qr),
+            'qr_data_uri' => billas_qr_data_uri($qr, 340, 32),
             'checkout_url' => $payload['checkout_url'] ?? $payload['invoice_url'] ?? null,
             'status_url' => '/api/wifi/status/' . rawurlencode((string) $order['id']),
             'voucher_url' => '/wifi/voucher/' . rawurlencode((string) $order['id']),
@@ -220,7 +221,10 @@ final class CaptivePortalController extends AbstractController
                 'brand' => $this->settings->brand(),
                 'order' => $order,
                 'payload' => $payload,
-                'qr_data_uri' => billas_qr_data_uri($qr),
+                'qr_data_uri' => billas_qr_data_uri($qr, 340, 32),
+                'poster' => $this->poster->posterData($order, $payload),
+                'poster_enabled' => $this->poster->enabled(),
+                'poster_supported' => $order['gateway'] === 'qris_static',
                 'status_url' => '/api/wifi/status/' . rawurlencode($orderId),
                 'voucher_url' => '/wifi/voucher/' . rawurlencode($orderId),
             ], 'wifi/layout');

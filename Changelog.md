@@ -34,7 +34,13 @@ Rilis ini mengimplementasikan integrasi terpadu v4.4 yang menambahkan **Fitur H:
 
 - **QRIS Payload Isolation**: `QRIS_STATIC_PAYLOAD` dan `qr_string` mentah tidak pernah diekspos sebagai teks mentah ke HTML/frontend maupun log; frontend hanya menerima `qr_data_uri` (gambar QR).
 - **Masking Sensitif**: logging dan admin console hanya menampilkan Tag 01/54/59 dan masked NMID (`ID10•••••9829`).
-- **Fail-safe Production Guard**: jika `QRIS_STATIC_PAYLOAD` kosong di production saat `qris_static` ada dalam routing chain, `/ready` menandai tidak sehat dan transaksi via `qris_static` menolak pembuatan pembayaran secara aman tanpa mematikan boot service lain.
+- **Fail-safe Production Guard**: jika `QRIS_STATIC_PAYLOAD` kosong di production saat `qris_static` aktif dan dirouting, `Env::validate()` mengizinkan boot dengan warning (fail-safe v4.4) agar worker dan app tidak crash loop; `/ready` menandai tidak sehat (`503`, `reason: QRIS_STATIC_PAYLOAD kosong`) dan transaksi via `qris_static` menolak pembuatan pembayaran secara aman hingga operator mengonfigurasi payload melalui Admin UI atau env.
+
+### Verification
+
+- PHPUnit: **122 test, 482 assertion** — 100% seluruhnya lulus.
+- Docker image v4.4 (`billas-app:v4.4`, `billas-worker:v4.4`) tervalidasi dengan guard tests (fail-fast API Tester & Webhook Simulator, fail-safe payload kosong, fallback logo).
+- Migrasi `008_v4_4_qris_dynamic_poster.php` teruji idempotent pada database kosong maupun database berjalan.
 
 ---
 

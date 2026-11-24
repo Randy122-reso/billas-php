@@ -83,6 +83,38 @@ final class EnvValidationTest extends TestCase
         self::assertStringContainsString('SESSION_SECRET lemah/kosong', implode("\n", $env->warnings()));
     }
 
+    public function testProductionFailsSafeWhenQrisPayloadEmptyAndQrisStaticRouted(): void
+    {
+        $env = $this->envWith([
+            'FEATURE_WIFI_CAPTIVE_PORTAL' => 'true',
+            'WIFI_SSID' => 'RTRWNET',
+            'QRIS_STATIC_ENABLED' => 'true',
+            'QRIS_STATIC_PAYLOAD' => '',
+            'PAYMENT_DEFAULT_GATEWAY' => 'qris_static',
+        ]);
+
+        $env->validate();
+
+        $warnings = implode("\n", $env->warnings());
+        self::assertStringContainsString('QRIS_STATIC_PAYLOAD kosong di production', $warnings);
+        self::assertStringContainsString('fail-safe v4.4', $warnings);
+    }
+
+    public function testProductionFailsFastWhenNoGatewayEnabled(): void
+    {
+        $env = $this->envWith([
+            'FEATURE_WIFI_CAPTIVE_PORTAL' => 'true',
+            'WIFI_SSID' => 'RTRWNET',
+            'QRIS_STATIC_ENABLED' => 'false',
+            'PAYMENT_DEFAULT_GATEWAY' => 'tripay',
+            'PAYMENT_FALLBACK_CHAIN' => 'tripay',
+        ]);
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Fitur QRIS aktif tetapi tidak ada gateway yang terkonfigurasi.');
+        $env->validate();
+    }
+
     /** @param array<string,string> $overrides */
     private function envWith(array $overrides): Env
     {

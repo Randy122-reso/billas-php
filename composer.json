@@ -1,6 +1,6 @@
 {
     "name": "billas/billas-php",
-    "description": "Billas v4.2 - hotspot voucher, PPPoE billing, QRIS unique guarantee, RTRWNET WiFi captive portal, and admin-only webhook simulator in pure PHP.",
+    "description": "Billas v4.4 - hotspot voucher, PPPoE billing, QRIS unique guarantee, RTRWNET WiFi captive portal, admin webhook simulator, gateway API tester, and locked dynamic QRIS with BRI R.NET WIFI poster wrapper in pure PHP 8.3.",
     "type": "project",
     "license": "proprietary",
     "require": {

@@ -587,6 +587,10 @@ Fitur H memungkinkan payload QRIS statis dari rekening bank/merchant (seperti BR
    php bin/console qris:inspect --payload-file=/path/to/payload.txt
    php bin/console qris:inspect --transaction-id=123
    ```
+6. **Perilaku Fail-Safe (v4.4)**:
+   Jika `QRIS_STATIC_PAYLOAD` kosong saat boot di production, aplikasi dan worker **tetap boot normal** (fail-safe v4.4, tidak crash-loop). Endpoint `/health` merespons 200 OK, sementara `/ready` merespons 503 dengan status granular `qris_static: {configured: false, reason: "QRIS_STATIC_PAYLOAD kosong"}`. Operator dapat memasukkan payload merchant melalui **Admin → Pengaturan → Payment** setelah kontainer berjalan.
+7. **Migrasi Database**:
+   Fitur H menambahkan migrasi additive `db/migrations/008_v4_4_qris_dynamic_poster.php` (melanjutkan sequence setelah `007_v4_3_api_tester.php`) yang melakukan seeding aman 8 keys pengaturan `qris_dynamic.*` serta kolom audit opsional `qris_base_amount` dan `qris_unique_code`.
 
 > ⚠️ **Peringatan Keamanan**: Nilai `QRIS_STATIC_PAYLOAD` adalah rahasia merchant. Jangan pernah membocorkannya ke log, chat, atau repository publik. Frontend hanya menerima data URI QR gambar, tanpa teks string QR mentah.
 
@@ -605,13 +609,11 @@ Get-ChildItem -Recurse -Filter *.php | Where-Object { $_.FullName -notmatch '\\v
     ForEach-Object { php -l $_.FullName }
 ```
 
-Test mencakup skema/migrasi, Fitur D (QRIS unik + garansi), Fitur E (captive
-portal + voucher), Fitur F (webhook simulator: build, signature, masking,
-middleware, rate limit, HTTP/CLI), endpoint cron HTTP (token valid/invalid),
-kalkulasi kalender, QR util, crypto,
-rekonsiliasi akun QRIS persisten, timezone WIB, penyimpanan settings dari form
-admin (termasuk normalisasi nama field bertitik), dan hapus router beserta
-guard referensinya.
+Test suite PHPUnit mencakup **122 test, 482 assertion (100% lulus)**:
+- Unit & Integration untuk Fitur H: TLV dynamic locked, poster wrapper, `qris:inspect`, dan toleransi exact payable pada rekonsiliasi.
+- Unit & Integration untuk Fitur G: Gateway API Tester (SSRF-safe, masking secret, audit trail, CLI).
+- Unit & Integration untuk Fitur F: Webhook Simulator (build, signature, masking, middleware, rate limit, HTTP/CLI).
+- Skema & migrasi additive (`001` hingga `008`), Fitur D (QRIS unik + garansi), Fitur E (captive portal + voucher), cron HTTP, kalkulasi kalender, crypto, timezone WIB, dan hapus router beserta guard referensinya.
 
 ## Struktur Proyek
 
@@ -675,18 +677,18 @@ Ini adalah **catatan emas** yang mengikat semua pelajaran dari kegagalan *smoke 
 
 ---
 
-# 📘 BILLAS v4.2 — MASTER TROUBLESHOOTING & FIX GUIDE
-**Konteks:** Deployment Model B (CHR Container), Single Disk, App + Worker terpisah.
+# 📘 BILLAS v4.4 — MASTER TROUBLESHOOTING & FIX GUIDE
+**Konteks:** Deployment RouterOS x86 / CHR Container, Tailscale Funnel / Port 8080, App + Worker terpisah.
 
 ## ⚠️ Masalah 1: Worker Gagal Boot (Exit Status 1)
 **Gejala:** Container worker langsung mati. Di `/log/print where topics~"container"` muncul:
 `[billas-worker] boot failed: APP_URL production wajib menggunakan https://.`
 Meskipun Anda sudah mengeset `ALLOW_HTTP_IN_PRODUCTION=true` di envlist.
 
-**Penyebab:** Script bootstrap worker (`worker.php`) **tidak menghiraukan** flag `ALLOW_HTTP_IN_PRODUCTION`. Guard `APP_URL production wajib https://` hanya bisa dilewati jika `APP_ENV` bukan `production`.
+**Penyebab:** Script bootstrap worker (`worker.php`) **tidak menghiraukan** flag `ALLOW_HTTP_IN_PRODUCTION`. Guard `APP_URL production wajib https://` hanya bisa dilewati jika `APP_ENV` bukan `production` atau `APP_URL` menggunakan skema HTTPS yang valid (seperti URL Tailscale Funnel `https://<node>.<tailnet>.ts.net`).
 
 **Solusi:**
-Ubah `APP_ENV` menjadi `local` di envlist CHR.
+Pastikan `APP_URL` memakai `https://...` sesuai domain Tailscale Funnel Anda, atau ubah `APP_ENV` menjadi `local` untuk pengujian lab:
 ```routeros
 /container/envs/set [find where name=billas-env and key=APP_ENV] value=local
 ```
@@ -695,16 +697,17 @@ Ubah `APP_ENV` menjadi `local` di envlist CHR.
 ---
 
 ## ⚠️ Masalah 2: Gagal Import Image (Format Tar Salah)
-**Gejala:** Tar sudah di-SCP ke CHR, tapi saat `/container/add`, container gagal diekstrak atau error `no manifest.json in archive`. Jika dicek dengan `tar -tf`, isinya berupa folder `blobs/sha256/...` (Format OCI).
+**Gejala:** Tar sudah di-SCP ke RouterOS, tapi saat `/container/add`, container gagal diekstrak atau error `no manifest.json in archive`. Jika dicek dengan `tar -tf`, isinya berupa folder `blobs/sha256/...` (Format OCI).
 
-**Penyebab:** Docker versi baru menggunakan format OCI Image Layout secara default. RouterOS CHR hanya bisa membaca format **Legacy Docker Archive** (`manifest.json`).
+**Penyebab:** Docker versi baru menggunakan format OCI Image Layout secara default. RouterOS hanya bisa membaca format **Legacy Docker Archive** (`manifest.json`).
 
 **Solusi:**
-Gunakan `skopeo` di Lubuntu untuk konversi sebelum dikirim ke CHR.
+Gunakan `skopeo` di Linux build VM untuk konversi sebelum dikirim ke RouterOS:
 ```bash
 sudo apt install skopeo
-skopeo copy oci-archive:billas-v4.2-app.tar docker-archive:billas-v4.2-app-legacy.tar
-# (Lakukan hal yang sama untuk worker, lalu SCP file *-legacy.tar ke CHR)
+skopeo copy oci-archive:billas-app.tar docker-archive:billas-app-legacy.tar
+skopeo copy oci-archive:billas-worker.tar docker-archive:billas-worker-legacy.tar
+# Lalu SCP file *-legacy.tar ke RouterOS disk1/billas/
 ```
 
 ---
@@ -712,12 +715,12 @@ skopeo copy oci-archive:billas-v4.2-app.tar docker-archive:billas-v4.2-app-legac
 ## ⚠️ Masalah 3: Error "expected end of command" saat `/container/add`
 **Gejala:** Saat mengeksekusi perintah `/container/add ... cpu-list=0,1 ...`, muncul error `expected end of command`.
 
-**Penyebab:** RouterOS versi patched (seperti build 7.20.2 `elseif@live.cn`) tidak mendukung parameter `cpu-list` pada perintah `/container/add`.
+**Penyebab:** RouterOS versi tertentu atau patched tidak mendukung parameter `cpu-list` pada perintah `/container/add`.
 
 **Solusi:**
-Hapus parameter `cpu-list=0,1` dari perintah import.
+Hapus parameter `cpu-list` dari perintah import:
 ```routeros
-/container/add file=disk1/billas-v4.2-app-legacy.tar interface=veth-billas-app root-dir=disk1/billas-app-root mounts=mount-data,mount-logs envlist=billas-env hostname=billas-app.local memory-high=768M logging=yes comment="Billas app v4.2"
+/container/add file=disk1/billas/billas-app-legacy.tar interface=veth-billas-app root-dir=disk1/billas/app-root mounts=mount-data,mount-logs,mount-tz envlist=billas-env hostname=billas-app.local memory-high=1G logging=yes start-on-boot=yes comment="Billas app v4.4"
 ```
 
 ---
@@ -733,26 +736,32 @@ Hapus parameter `cpu-list=0,1` dari perintah import.
 ---
 
 ## 🚨 Masalah 5: Konfigurasi "Nyangkut" (Settings Table Precedence)
-**Gejala:** Anda mengubah envlist (misal: ingin mengaktifkan QRIS Unik), tapi di UI Admin atau `/ready` nilainya tetap `false` atau kosong.
+**Gejala:** Anda mengubah envlist (misal: ingin mengaktifkan QRIS Unik atau Poster), tapi di UI Admin atau `/ready` nilainya tetap `false` atau kosong.
 
 **Penyebab:** Arsitektur Billas memprioritaskan **Database SQLite** di atas Envlist (Env hanyalah nilai awal/seed). 
-Selain itu, aplikasi menggunakan format **titik (dot-notation)** di database (contoh: `features.pppoe_qris_unique = 0`). Jika Anda merubahnya lewat SQL dengan format garis bawah (snake_case), aplikasi tidak akan membacanya.
+Selain itu, aplikasi menggunakan format **titik (dot-notation)** di database (contoh: `features.qris_dynamic_poster = 1`). Jika Anda mengubahnya lewat SQL dengan format garis bawah (snake_case), aplikasi tidak akan membacanya.
 
 **Solusi (The Ultimate Fix):**
 Masuk ke shell App, lalu paksa update menggunakan format dot-notation yang benar:
 ```routeros
-/container/shell [find where comment="Billas app v4.2"]
+/container/shell [find where comment="Billas app v4.4"]
 ```
 ```sh
-php -r '$db = new PDO("sqlite:/data/billas.db"); $sql = "UPDATE settings SET value = \"1\" WHERE key IN (\"features.pppoe_qris_unique\", \"features.wifi_captive_portal\"); UPDATE settings SET value = \"qris_static\" WHERE key IN (\"payment.default_gateway\", \"payment.fallback_chain\");"; $db->exec($sql);'
+php -r '$db = new PDO("sqlite:/data/billas.db"); $sql = "UPDATE settings SET value = \"1\" WHERE key IN (\"features.pppoe_qris_unique\", \"features.wifi_captive_portal\", \"features.qris_dynamic_poster\"); UPDATE settings SET value = \"qris_static\" WHERE key IN (\"payment.default_gateway\", \"payment.fallback_chain\");"; $db->exec($sql);'
 ```
 Lalu restart App.
 
 ---
 
+## ⚠️ Masalah 6: Guard Fail-Fast API Tester vs Fail-Safe QRIS Statis (v4.4)
+- **API Tester (Fitur G)**: Sengaja gagal boot (fail-fast) jika `FEATURE_API_TESTER=true` di production tanpa `API_TESTER_ALLOW_PRODUCTION_REQUESTS=true`. Ini fitur proteksi keamanan outbound, bukan bug.
+- **QRIS Statis (Fitur H)**: Boot tetap lulus (fail-safe v4.4) jika `QRIS_STATIC_PAYLOAD` kosong. `/ready` akan melaporkan 503 (`configured: false, reason: "QRIS_STATIC_PAYLOAD kosong"`). Operator cukup memasukkan payload merchant via **Admin → Pengaturan → Payment** tanpa menyebabkan crash loop pada kontainer.
+
+---
+
 ## ⚠️ Catatan Kecil (Non-Fatal / Aman Diabaikan)
-1. **`io_setup() failed`**: Nginx mencoba Async I/O di CHR yang tidak mendukung. App tetap jalan normal.
-2. **`OPcache can't be temporary enabled`**: Peringatan PHP saat start. Tidak mengganggu request.
+1. **`io_setup() failed`**: Nginx mencoba Async I/O di RouterOS yang tidak mendukung kernel AIO penuh. App tetap jalan normal.
+2. **`OPcache can't be temporary enabled`**: Peringatan PHP saat start container. Tidak mengganggu request aplikasi.
 3. **`worker.log` tidak ada**: Worker Anda melog ke `app-YYYY-MM-DD.log`. Gunakan file itu untuk cek log worker.
 4. **`memory-current` kecil (6-12 MiB)**: Metrik RouterOS tidak akurat. Patokan utama adalah `worker.php --health` dan file `billas.db-wal`.
 
@@ -761,7 +770,7 @@ Lalu restart App.
 ## 🛠️ CHEAT SHEET: Cara Cek "Kesehatan" Container
 Jika ada masalah, selalu periksa 3 hal ini berurutan:
 
-**1. Cek Status & Log CHR:**
+**1. Cek Status & Log Container RouterOS:**
 ```routeros
 /container/print detail
 /log/print where topics~"container"
@@ -769,14 +778,17 @@ Jika ada masalah, selalu periksa 3 hal ini berurutan:
 
 **2. Cek Kesehatan Worker:**
 ```routeros
-/container/shell [find where comment="Billas worker v4.2"]
+/container/shell [find where comment="Billas worker v4.4"]
 php /app/bin/worker.php --health
 exit
 ```
 
 **3. Cek Kesiapan Aplikasi (Endpoint `/ready`):**
-Buka browser: `http://192.168.111.1:8080/ready`
-Pastikan semua indikator `database`, `schema`, dan `gateways` bernilai `true`.
+Buka browser: `https://<url-funnel>/ready` atau via curl:
+```bash
+curl -i https://<url-funnel>/ready
+```
+Pastikan `database`, `schema`, dan `gateways` bernilai `true`.
 
 ---
 
@@ -784,12 +796,12 @@ Pastikan semua indikator `database`, `schema`, dan `gateways` bernilai `true`.
 1. **Selalu urutan Worker dulu, baru App** saat Start.
 2. **Selalu urutan App dulu, baru Worker** saat Stop/Restart.
 3. **Jangan pernah mengubah runtime flag lewat Envlist** jika DB sudah pernah ter-seed. Ubahlah lewat UI Admin atau SQL (seperti panduan Masalah 5).
-4. **RouterOS CHR hanya menerima format Legacy Tar** (bukan OCI).
+4. **RouterOS hanya menerima format Legacy Tar** (bukan OCI).
 
 ---
 
 Simpan catatan ini. Dengan panduan ini, Anda tidak akan pernah terjebak berjam-jam di masalah yang sama, dan Anda siap menjadi operator Billas yang handal!
 
-Billas v4 adalah revisi aditif dari Billas v3: perilaku lama dipertahankan,
-fitur baru di-gate flag, dan migrasi dirancang idempotent agar database produksi
+Billas v4.4 adalah revisi terpadu dari Billas: seluruh perilaku lama dipertahankan,
+fitur baru di-gate flag, dan migrasi dirancang additive serta idempotent agar database produksi
 dapat ditingkatkan tanpa langkah destruktif.

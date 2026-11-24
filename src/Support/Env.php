@@ -461,6 +461,8 @@ final class Env
         if ($this->bool('FEATURE_WIFI_CAPTIVE_PORTAL') || $this->bool('FEATURE_PPOE_QRIS_UNIQUE')) {
             $qrisStaticRouted = $this->string('PAYMENT_DEFAULT_GATEWAY', 'qris_static') === 'qris_static'
                 || in_array('qris_static', $this->csv('PAYMENT_FALLBACK_CHAIN', 'qris_static'), true);
+            $qrisStaticActive = $this->bool('QRIS_STATIC_ENABLED', true) && $qrisStaticRouted;
+
             if ($this->isProduction()
                 && $qrisStaticRouted
                 && $this->string('QRIS_STATIC_PAYLOAD') === '') {
@@ -470,9 +472,14 @@ final class Env
             if ($this->configuredPaymentProviders() === []) {
                 $message = 'Fitur QRIS aktif tetapi tidak ada gateway yang terkonfigurasi.';
                 if ($this->isProduction()) {
-                    throw new RuntimeException($message);
+                    if ($qrisStaticActive) {
+                        $this->warnings[] = $message . ' Boot diizinkan (fail-safe v4.4); qris_static belum siap dan /ready akan melaporkan tidak sehat.';
+                    } else {
+                        throw new RuntimeException($message);
+                    }
+                } else {
+                    $this->warnings[] = $message . ' Mode lokal akan memakai QRIS statis demo.';
                 }
-                $this->warnings[] = $message . ' Mode lokal akan memakai QRIS statis demo.';
             }
         }
 

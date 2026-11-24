@@ -19,6 +19,9 @@
     "cron": "php bin/console cron:run --force",
     "worker": "php bin/worker.php",
     "worker:health": "php bin/worker.php --health",
+    "qris:inspect": "php bin/console qris:inspect",
+    "api:tester": "php bin/console api:tester",
+    "simulate:webhook": "php bin/console simulate:webhook",
     "serve": "php -S 127.0.0.1:8080 -t public public/index.php"
   }
 }

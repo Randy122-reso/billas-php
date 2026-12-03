@@ -5,6 +5,32 @@ Semua perubahan penting pada Billas dicatat di file ini.
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/)
 dan versi mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 
+## [4.4.1] — 2026-12-04
+
+Patch ini menutup verifikasi end-to-end skenario **14.9 Fitur H** untuk invoice
+PPPoE Rp150.000 dan Rp100.000, hotspot voucher, serta captive portal WiFi, tanpa
+mengubah kontrak TLV maupun perilaku pembayaran.
+
+### Added
+
+- **Regression suite skenario 14.9** — `tests/Integration/QrisScenario149Test.php`:
+  - Invoice Rp150.000: login pelanggan → `/portal/check` → `/portal/invoice/{id}` → `POST /portal/pay/{id}` → payable unik 150101–150999 → QR dinamis (Tag 01 `12`, Tag 54, CRC valid) → poster BRI/Danantara/R.NET WIFI → rekonsiliasi exact (base ditolak, payable diterima) → invoice paid, `paid_until` + `service_guaranteed_until` diperpanjang, pelanggan isolir aktif kembali, retry `pppoe_enable` masuk antrean.
+  - Invoice Rp100.000: payable unik 100101–100999, nominal terkunci, poster base/unique, rekonsiliasi exact.
+  - Hotspot `POST /api/pay/create`: QR dinamis + poster di `/voucher/{orderId}` → rekonsiliasi → voucher terbit.
+  - Captive `POST /api/wifi/pay/create`: QR dinamis + poster di `/wifi/voucher/{orderId}` → rekonsiliasi → sesi `paid` + password WiFi terbit.
+
+### Changed
+
+- Versi patch diselaraskan ke **4.4.1** pada `package.json`, default `APP_VERSION`, `/health`, dan `.env.example`.
+- Dokumentasi Fitur H menegaskan `QRIS_STATIC_PAYLOAD` diisi lewat environment/`.env`; halaman Admin → Pengaturan hanya menampilkan status payload dan NMID ter-mask.
+
+### Verification
+
+- PHPUnit: **126 test, 610 assertion** — 100% lulus (PHP 8.3.37).
+- Seluruh skenario 14.9 diuji end-to-end melalui HTTP nyata dan service container aplikasi.
+
+---
+
 ## [4.4.0] — 2026-11-23
 
 Rilis ini mengimplementasikan integrasi terpadu v4.4 yang menambahkan **Fitur H: QRIS Dinamis Terkunci + Poster BRI R.NET WIFI**, melengkapi rangkaian fitur billing hotspot voucher, PPPoE subscription, captive portal WiFi publik RTRWNET, Webhook Simulator, dan Gateway API Tester.
@@ -34,7 +60,7 @@ Rilis ini mengimplementasikan integrasi terpadu v4.4 yang menambahkan **Fitur H:
 
 - **QRIS Payload Isolation**: `QRIS_STATIC_PAYLOAD` dan `qr_string` mentah tidak pernah diekspos sebagai teks mentah ke HTML/frontend maupun log; frontend hanya menerima `qr_data_uri` (gambar QR).
 - **Masking Sensitif**: logging dan admin console hanya menampilkan Tag 01/54/59 dan masked NMID (`ID10•••••9829`).
-- **Fail-safe Production Guard**: jika `QRIS_STATIC_PAYLOAD` kosong di production saat `qris_static` aktif dan dirouting, `Env::validate()` mengizinkan boot dengan warning (fail-safe v4.4) agar worker dan app tidak crash loop; `/ready` menandai tidak sehat (`503`, `reason: QRIS_STATIC_PAYLOAD kosong`) dan transaksi via `qris_static` menolak pembuatan pembayaran secara aman hingga operator mengonfigurasi payload melalui Admin UI atau env.
+- **Fail-safe Production Guard**: jika `QRIS_STATIC_PAYLOAD` kosong di production saat `qris_static` aktif dan dirouting, `Env::validate()` mengizinkan boot dengan warning (fail-safe v4.4) agar worker dan app tidak crash loop; `/ready` menandai tidak sehat (`503`, `reason: QRIS_STATIC_PAYLOAD kosong`) dan transaksi via `qris_static` menolak pembuatan pembayaran secara aman hingga operator mengonfigurasi payload melalui environment/`.env`.
 
 ### Verification
 

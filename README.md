@@ -1,4 +1,4 @@
-# Billas v4.4 — Satu Billing, Semua Akses
+# Billas v4.4.1 — Satu Billing, Semua Akses
 
 Billing terpadu **Pure PHP 8.3 + Slim 4 + PDO SQLite** untuk hotspot voucher,
 PPPoE bulanan, QRIS unik per pelanggan, captive portal WiFi publik
@@ -7,7 +7,8 @@ serta **QRIS Dinamis Terkunci + Poster BRI R.NET WIFI**.
 Satu ingress, satu database, tiga container: `app`, `worker`, dan `cloudflared`.
 
 > Versi 4.4 menambahkan **Fitur H: QRIS Dinamis Terkunci + Poster BRI R.NET WIFI**
-> melengkapi Fitur A–G sebelumnya.
+> melengkapi Fitur A–G sebelumnya. Patch **4.4.1** menutup verifikasi
+> end-to-end skenario 14.9 untuk invoice 150.000/100.000, hotspot, dan captive.
 > Riwayat perubahan ada di [`Changelog.md`](Changelog.md).
 
 ## Fitur
@@ -588,9 +589,31 @@ Fitur H memungkinkan payload QRIS statis dari rekening bank/merchant (seperti BR
    php bin/console qris:inspect --transaction-id=123
    ```
 6. **Perilaku Fail-Safe (v4.4)**:
-   Jika `QRIS_STATIC_PAYLOAD` kosong saat boot di production, aplikasi dan worker **tetap boot normal** (fail-safe v4.4, tidak crash-loop). Endpoint `/health` merespons 200 OK, sementara `/ready` merespons 503 dengan status granular `qris_static: {configured: false, reason: "QRIS_STATIC_PAYLOAD kosong"}`. Operator dapat memasukkan payload merchant melalui **Admin → Pengaturan → Payment** setelah kontainer berjalan.
+   Jika `QRIS_STATIC_PAYLOAD` kosong saat boot di production, aplikasi dan worker **tetap boot normal** (fail-safe v4.4, tidak crash-loop). Endpoint `/health` merespons 200 OK, sementara `/ready` merespons 503 dengan status granular `qris_static: {configured: false, reason: "QRIS_STATIC_PAYLOAD kosong"}`. Payload merchant diisi melalui environment/`.env` (bukan disimpan di database dan bukan diedit dari UI Admin), lalu app/worker di-restart. Halaman **Admin → Pengaturan** hanya menampilkan status `payload ada/kosong` dan NMID ter-mask.
 7. **Migrasi Database**:
    Fitur H menambahkan migrasi additive `db/migrations/008_v4_4_qris_dynamic_poster.php` (melanjutkan sequence setelah `007_v4_3_api_tester.php`) yang melakukan seeding aman 8 keys pengaturan `qris_dynamic.*` serta kolom audit opsional `qris_base_amount` dan `qris_unique_code`.
+
+### Skenario 14.9 — Status Verifikasi
+
+Skenario 14.9 sudah terpenuhi dan diuji end-to-end melalui
+`tests/Integration/QrisScenario149Test.php` (4 test, 128 assertion):
+
+| Langkah skenario | Status | Bukti otomatis |
+|---|---|---|
+| Login pelanggan → `/portal/check` → daftar invoice terbuka | ✅ | Login HTTP nyata, redirect `/portal/check`, invoice tampil |
+| `GET /portal/invoice/{id}` → tombol **Bayar Tagihan** | ✅ | Halaman invoice berisi form `POST /portal/pay/{id}` |
+| `POST /portal/pay/{id}` → `createInvoicePayment` → `forPayment` → `QrisStaticService` → `QrisUtil::withAmount` | ✅ | `payment_transactions.amount` = payable 150101–150999, `qris_base_amount` 150000, `qris_unique_code` = selisih |
+| Poster BRI + Danantara + R.NET WIFI, QR, merchant, NMID, nominal terkunci, tagihan, kode unik | ✅ | Poster tampil; merchant `BILLAS TEST`, NMID demo, nominal/base/unique sesuai DB; `qr_string` mentah tidak muncul di HTML |
+| QR dipindai GoPay/OVO/M-Banking, nominal terkunci | ✅ | Tag 01 `12`, Tag 54 = payable, CRC16 valid; scan e-wallet nyata tetap merupakan uji manual operator |
+| Rekonsiliasi admin: cari `merchant_ref` + payable, cocokkan mutasi BRI | ✅ | Halaman `/admin/reconciliation` menampilkan Base/Payable/Unique; nominal base ditolak, payable diterima |
+| `InvoiceService::markPaid` → invoice paid, `paid_until` + `service_guaranteed_until` diperpanjang, isolir reactivated | ✅ | Invoice paid, pelanggan `isolir` menjadi `active`, retry `pppoe_enable` masuk antrean |
+| Invoice 100.000 (skenario kedua) | ✅ | Payable 100101–100999, Tag 54 terkunci, poster Base 100.000, rekonsiliasi exact |
+| Hotspot `POST /api/pay/create` → poster → rekonsiliasi → voucher | ✅ | Order `orders.amount` = payable, QR dinamis, poster di `/voucher/{orderId}`, voucher terbit setelah konfirmasi |
+| Captive `POST /api/wifi/pay/create` → poster → rekonsiliasi → password | ✅ | Order captive, QR dinamis, poster di `/wifi/voucher/{orderId}`, sesi `paid`, password WiFi terbit |
+
+> Catatan: settlement dana ke rekening BRI terikat NMID terjadi di luar Billas.
+> Sebelum go-live, lakukan satu pembayaran kecil nyata dengan GoPay/OVO/M-Banking
+> untuk memastikan merchant dan NMID pada payload sesuai rekening operator.
 
 > ⚠️ **Peringatan Keamanan**: Nilai `QRIS_STATIC_PAYLOAD` adalah rahasia merchant. Jangan pernah membocorkannya ke log, chat, atau repository publik. Frontend hanya menerima data URI QR gambar, tanpa teks string QR mentah.
 
@@ -609,7 +632,8 @@ Get-ChildItem -Recurse -Filter *.php | Where-Object { $_.FullName -notmatch '\\v
     ForEach-Object { php -l $_.FullName }
 ```
 
-Test suite PHPUnit mencakup **122 test, 482 assertion (100% lulus)**:
+Test suite PHPUnit mencakup **126 test, 610 assertion (100% lulus)**:
+- Regression end-to-end skenario 14.9 (`QrisScenario149Test`): invoice 150.000/100.000, hotspot, dan captive hingga rekonsiliasi, voucher/password, serta perpanjangan garansi.
 - Unit & Integration untuk Fitur H: TLV dynamic locked, poster wrapper, `qris:inspect`, dan toleransi exact payable pada rekonsiliasi.
 - Unit & Integration untuk Fitur G: Gateway API Tester (SSRF-safe, masking secret, audit trail, CLI).
 - Unit & Integration untuk Fitur F: Webhook Simulator (build, signature, masking, middleware, rate limit, HTTP/CLI).
@@ -755,7 +779,7 @@ Lalu restart App.
 
 ## ⚠️ Masalah 6: Guard Fail-Fast API Tester vs Fail-Safe QRIS Statis (v4.4)
 - **API Tester (Fitur G)**: Sengaja gagal boot (fail-fast) jika `FEATURE_API_TESTER=true` di production tanpa `API_TESTER_ALLOW_PRODUCTION_REQUESTS=true`. Ini fitur proteksi keamanan outbound, bukan bug.
-- **QRIS Statis (Fitur H)**: Boot tetap lulus (fail-safe v4.4) jika `QRIS_STATIC_PAYLOAD` kosong. `/ready` akan melaporkan 503 (`configured: false, reason: "QRIS_STATIC_PAYLOAD kosong"`). Operator cukup memasukkan payload merchant via **Admin → Pengaturan → Payment** tanpa menyebabkan crash loop pada kontainer.
+- **QRIS Statis (Fitur H)**: Boot tetap lulus (fail-safe v4.4) jika `QRIS_STATIC_PAYLOAD` kosong. `/ready` akan melaporkan 503 (`configured: false, reason: "QRIS_STATIC_PAYLOAD kosong"`). Operator mengisi payload merchant melalui environment/`.env` lalu me-restart app/worker; halaman **Admin → Pengaturan** hanya menampilkan status payload. Kontainer tidak mengalami crash loop.
 
 ---
 
